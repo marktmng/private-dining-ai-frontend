@@ -175,20 +175,6 @@ export default function TacticalHeader({
               <span>Voice AI</span>
             </Link>
             <Link
-              href="/dine/test-venue-saas/TABLE-01"
-              className="px-2.5 py-1 rounded flex items-center gap-1.5 text-[#F3EFE6]/70 hover:text-[#F3EFE6] hover:bg-[#28251E] transition-colors"
-            >
-              <Utensils className="w-3 h-3 text-[#E5C378]" />
-              <span>QR Dine</span>
-            </Link>
-            <Link
-              href="/kiosk/test-venue-saas/KIOSK-01"
-              className="px-2.5 py-1 rounded flex items-center gap-1.5 text-[#F3EFE6]/70 hover:text-[#F3EFE6] hover:bg-[#28251E] transition-colors"
-            >
-              <Utensils className="w-3 h-3 text-cyan-400" />
-              <span>Kiosk</span>
-            </Link>
-            <Link
               href="/kitchen"
               className={`px-2.5 py-1 rounded flex items-center gap-1.5 transition-colors ${
                 currentPath === "/kitchen"

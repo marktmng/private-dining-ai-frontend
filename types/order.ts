@@ -49,13 +49,7 @@ export type OrderStatus =
   | "COMPLETED"
   | "CANCELLED";
 
-export type PaymentStatus =
-  | "PENDING"
-  | "PROCESSING"
-  | "COMPLETED"
-  | "FAILED"
-  | "REFUNDED"
-  | "PARTIALLY_REFUNDED";
+export type PaymentStatus = "UNPAID" | "PAID_AT_COUNTER";
 
 export interface Category {
   id: string;
@@ -168,11 +162,9 @@ export interface CreateOrderPayload {
 export interface PersistedOrderItemModifier {
   id: string;
   orderItemId: string;
-  modifierOptionId: string;
+  modifierOptionId?: string | null;
   name: string;
-  unitPrice: number;
-  quantity: number;
-  subtotal: number;
+  priceAdjustment: number;
 }
 
 export interface PersistedOrderItem {
@@ -184,26 +176,9 @@ export interface PersistedOrderItem {
   subtotal: number;
   notes?: string | null;
   course?: string | null;
-  courseStatus?: "HELD" | "FIRED" | "PREPARING" | "READY";
+  courseStatus?: "HOLD" | "FIRED" | "SERVED";
   menuItem?: MenuItem;
   modifiers?: PersistedOrderItemModifier[];
-}
-
-export interface PaymentRecord {
-  id: string;
-  orderId: string;
-  amount: number;
-  tip: number;
-  currency: string;
-  status: PaymentStatus;
-  paymentMethod: string;
-  providerPaymentId?: string | null;
-  isSplit: boolean;
-  splitIndex?: number | null;
-  splitTotal?: number | null;
-  refundAmount?: number;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface PersistedOrder {
@@ -217,6 +192,8 @@ export interface PersistedOrder {
   orderChannel?: OrderChannel;
   fulfillmentMethod?: FulfillmentMethod;
   status: OrderStatus;
+  paymentStatus?: PaymentStatus;
+  paidAt?: string | null;
   subtotal?: number;
   tax?: number;
   tip?: number;
@@ -225,7 +202,6 @@ export interface PersistedOrder {
   createdAt: string;
   updatedAt: string;
   items: PersistedOrderItem[];
-  payments?: PaymentRecord[];
   table?: { id: string; name: string } | null;
   room?: { id: string; name: string } | null;
   restaurant?: { name: string; slug?: string; currency?: string } | null;
@@ -294,21 +270,22 @@ export interface CategorizedPublicMenu {
 }
 
 export interface AnalyticsOverview {
-  period?: string | { start?: any; end?: any; range?: string };
+  period?: string | { start?: string; end?: string; range?: string };
   startDate?: string;
   endDate?: string;
   currency?: string;
   totalOrders: number;
   completedOrders: number;
   cancelledOrders: number;
+  paidAtCounterOrders?: number;
+  unpaidOrders?: number;
   grossRevenue: number;
   netRevenue: number;
   taxCollected: number;
   tipsCollected: number;
-  refundsTotal: number;
   averageOrderValue: number;
   averagePrepTimeMinutes?: number;
-  metrics?: Record<string, any>;
+  metrics?: Record<string, number | string>;
 }
 
 export interface AnalyticsCharts {

@@ -1,16 +1,12 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   getPublicCategorizedMenu,
   initiateGuestSession,
   submitGuestOrder,
   getGuestOrder,
-  createPaymentIntent,
-  confirmPayment,
-  createEqualSplit,
 } from "@/lib/api";
 import type {
   CategorizedPublicMenu,
@@ -18,15 +14,12 @@ import type {
   MenuItem,
   ModifierGroup,
   ModifierOption,
-  OrderingLocation,
   PersistedOrder,
-  PublicRestaurantInfo,
 } from "@/types/order";
 import TacticalOrderTracker from "@/components/TacticalOrderTracker";
 import {
   Utensils,
   ShoppingBag,
-  Sparkles,
   Clock,
   CheckCircle2,
   AlertCircle,
@@ -34,16 +27,7 @@ import {
   Minus,
   Trash2,
   X,
-  CreditCard,
-  Users,
-  ChevronRight,
-  ShieldCheck,
   Search,
-  Filter,
-  Mic,
-  MicOff,
-  Bell,
-  Coffee,
   Check,
   Radio,
 } from "lucide-react";
@@ -93,23 +77,11 @@ export default function GuestDinePage({
 
   // Active Order & Live Tracking state
   const [activeOrder, setActiveOrder] = useState<PersistedOrder | null>(null);
-  const [splitShares, setSplitShares] = useState(2);
-  const [splitResult, setSplitResult] = useState<{ perShareAmount: number; shares: number } | null>(null);
-  const [isPaying, setIsPaying] = useState(false);
-  const [paymentSuccess, setPaymentSuccess] = useState(false);
-  const [staffCalled, setStaffCalled] = useState(false);
   const [showTacticalTracker, setShowTacticalTracker] = useState(false);
-
-  // Inactivity voice timeout (90s)
-  const [isVoiceOpen, setIsVoiceOpen] = useState(false);
-  const [voiceTranscript, setVoiceTranscript] = useState("");
-  const voiceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // 1. Initialize Guest Session & Load Menu
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
-    setLoadError(null);
 
     Promise.all([
       initiateGuestSession(slug, locationCode),
@@ -119,6 +91,7 @@ export default function GuestDinePage({
         if (!isMounted) return;
         setSession(sessionRes);
         setMenuData(menuRes);
+        setLoadError(null);
         setIsLoading(false);
       })
       .catch((err: unknown) => {
@@ -348,51 +321,6 @@ export default function GuestDinePage({
     }
   };
 
-  // Instant Payment Simulation
-  const handlePayOrder = async () => {
-    if (!activeOrder || !session) return;
-    setIsPaying(true);
-    try {
-      const intent = await createPaymentIntent(activeOrder.id, Number(activeOrder.total), menuData?.restaurant.currency || "USD", session.sessionToken);
-      await confirmPayment(intent.paymentId, `demo_card_${Date.now()}`);
-      setPaymentSuccess(true);
-      const updated = await getGuestOrder(activeOrder.id, session.sessionToken);
-      setActiveOrder(updated);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Payment failed";
-      alert(msg);
-    } finally {
-      setIsPaying(false);
-    }
-  };
-
-  // Equal Split calculation
-  const handleCalculateSplit = async () => {
-    if (!activeOrder || !session) return;
-    try {
-      const split = await createEqualSplit(activeOrder.id, splitShares, session.sessionToken);
-      setSplitResult({ perShareAmount: split.perShareAmount, shares: split.shares });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Split failed";
-      alert(msg);
-    }
-  };
-
-  // Voice Assistant with 90s Inactivity Auto-Stop
-  const toggleVoice = () => {
-    if (isVoiceOpen) {
-      setIsVoiceOpen(false);
-      if (voiceTimeoutRef.current) clearTimeout(voiceTimeoutRef.current);
-    } else {
-      setIsVoiceOpen(true);
-      setVoiceTranscript("Listening... Speak your order naturally (e.g. 'Add two scoops of pistachio gelato in a waffle cone')");
-      // 90 second cost control timeout
-      voiceTimeoutRef.current = setTimeout(() => {
-        setIsVoiceOpen(false);
-      }, 90000);
-    }
-  };
-
   if (isLoading) {
     return (
       <div className="min-h-screen bg-neutral-950 text-white flex flex-col items-center justify-center p-6">
@@ -454,35 +382,6 @@ export default function GuestDinePage({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Staff Assist / Call Button */}
-            <button
-              onClick={() => {
-                setStaffCalled(true);
-                setTimeout(() => setStaffCalled(false), 5000);
-              }}
-              className={`flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl border transition ${
-                staffCalled
-                  ? "bg-emerald-950/80 border-emerald-600/50 text-emerald-300"
-                  : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700"
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{staffCalled ? "Staff Notified" : "Call Staff"}</span>
-            </button>
-
-            {/* AI Voice Ordering Trigger */}
-            <button
-              onClick={toggleVoice}
-              className={`flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl border transition ${
-                isVoiceOpen
-                  ? "bg-amber-500 text-neutral-950 border-amber-400 font-semibold shadow-md shadow-amber-500/20"
-                  : "bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-amber-500/50 hover:text-amber-400"
-              }`}
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Voice Order</span>
-            </button>
-
             {/* Cart Drawer Trigger */}
             <button
               onClick={() => setIsCartOpen(true)}
@@ -499,27 +398,6 @@ export default function GuestDinePage({
           </div>
         </div>
       </header>
-
-      {/* Voice Assistant Floating Widget */}
-      {isVoiceOpen && (
-        <div className="bg-amber-950/60 border-b border-amber-600/40 p-4 px-6 text-sm flex items-center justify-between text-amber-200 animate-in slide-in-from-top-4">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center text-neutral-950 animate-pulse">
-              <Mic className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="font-semibold text-white">AIVORA Voice Assistant Armed</p>
-              <p className="text-xs text-amber-300/80">{voiceTranscript}</p>
-            </div>
-          </div>
-          <button
-            onClick={toggleVoice}
-            className="p-1 rounded-lg text-amber-300 hover:text-white hover:bg-amber-900/40"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      )}
 
       {/* Active Order Live Tracker Bar (if active order exists) */}
       {activeOrder && (
@@ -551,28 +429,13 @@ export default function GuestDinePage({
                 <span>LIVE HUD TRACKER</span>
               </button>
 
-              {!paymentSuccess && activeOrder.status !== "CANCELLED" && (
-                <>
-                  <button
-                    onClick={handlePayOrder}
-                    disabled={isPaying}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-neutral-950 font-bold rounded-xl transition cursor-pointer"
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    <span>{isPaying ? "Processing..." : `Pay ${currencySymbol}${Number(activeOrder.total).toFixed(2)}`}</span>
-                  </button>
-                  <button
-                    onClick={handleCalculateSplit}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-xl transition cursor-pointer"
-                  >
-                    <Users className="w-4 h-4" />
-                    <span>Split Bill</span>
-                  </button>
-                </>
-              )}
-              {paymentSuccess && (
+              {activeOrder.paymentStatus === "PAID_AT_COUNTER" ? (
                 <span className="px-3 py-1 rounded-xl bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 font-semibold text-xs flex items-center gap-1">
-                  <Check className="w-3.5 h-3.5" /> Paid in Full
+                  <Check className="w-3.5 h-3.5" /> Paid at Counter
+                </span>
+              ) : (
+                <span className="px-3 py-1 rounded-xl bg-neutral-800 border border-neutral-700 text-neutral-300 font-semibold text-xs">
+                  Pay at Counter
                 </span>
               )}
             </div>
@@ -589,25 +452,6 @@ export default function GuestDinePage({
                   currencySymbol={currencySymbol}
                 />
               </div>
-            </div>
-          )}
-
-          {/* Split Bill Popover Details */}
-          {splitResult && (
-            <div className="mt-3 p-3 bg-neutral-900/90 rounded-xl border border-neutral-700 text-xs text-neutral-300 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-white">Equal Split:</span> Each of the {splitResult.shares} guests pays{" "}
-                <span className="text-amber-400 font-bold">
-                  {currencySymbol}
-                  {splitResult.perShareAmount.toFixed(2)}
-                </span>
-              </div>
-              <button
-                onClick={() => setSplitResult(null)}
-                className="text-neutral-400 hover:text-white text-xs underline"
-              >
-                Dismiss
-              </button>
             </div>
           )}
         </div>

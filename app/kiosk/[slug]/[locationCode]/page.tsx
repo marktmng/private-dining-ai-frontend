@@ -5,20 +5,16 @@ import {
   getPublicCategorizedMenu,
   initiateGuestSession,
   submitGuestOrder,
-  createPaymentIntent,
-  confirmPayment,
 } from "@/lib/api";
 import type {
   CategorizedPublicMenu,
   GuestSessionData,
   MenuItem,
-  ModifierGroup,
   ModifierOption,
   PersistedOrder,
 } from "@/types/order";
 import {
   ShoppingBag,
-  Sparkles,
   Clock,
   CheckCircle2,
   AlertCircle,
@@ -26,11 +22,7 @@ import {
   Minus,
   Trash2,
   X,
-  CreditCard,
   RotateCcw,
-  Utensils,
-  ChevronRight,
-  Check,
 } from "lucide-react";
 
 interface KioskCartItem {
@@ -161,6 +153,16 @@ export default function KioskPage({
     handleUserActivity();
     if (!customizingItem) return;
 
+    if (customizingItem.modifierGroups) {
+      for (const grp of customizingItem.modifierGroups) {
+        const selected = modalModifiers[grp.id] || [];
+        if (grp.required && selected.length < (grp.minSelections || 1)) {
+          alert(`Please select an option for "${grp.name}".`);
+          return;
+        }
+      }
+    }
+
     const selectedOptions: ModifierOption[] = [];
     if (customizingItem.modifierGroups) {
       customizingItem.modifierGroups.forEach((grp) => {
@@ -207,10 +209,6 @@ export default function KioskPage({
         items: itemsPayload,
       });
 
-      // Confirm payment automatically for kiosk simulated card terminal
-      const intent = await createPaymentIntent(created.id, Number(created.total), menuData?.restaurant.currency || "USD", session.sessionToken);
-      await confirmPayment(intent.paymentId, `kiosk_terminal_${Date.now()}`);
-
       setConfirmedOrder(created);
       setCart([]);
     } catch (err: unknown) {
@@ -251,7 +249,7 @@ export default function KioskPage({
         </div>
 
         <span className="text-xs uppercase font-bold tracking-widest text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-4 py-1.5 rounded-full mb-3">
-          Order Paid & Sent to Kitchen
+          Order Sent to Kitchen • Pay at Counter
         </span>
 
         <h1 className="text-4xl sm:text-5xl font-black text-white">Your Pickup Number</h1>
@@ -492,8 +490,8 @@ export default function KioskPage({
                 disabled={isSubmitting}
                 className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-black py-5 px-6 rounded-2xl text-lg flex items-center justify-center gap-3 shadow-xl shadow-amber-500/20 active:scale-95 disabled:opacity-50 transition"
               >
-                <CreditCard className="w-6 h-6" />
-                <span>{isSubmitting ? "Processing Payment..." : "Pay & Order Now"}</span>
+                <CheckCircle2 className="w-6 h-6" />
+                <span>{isSubmitting ? "Submitting Order..." : "Place Order (Pay at Counter)"}</span>
               </button>
             </div>
           )}

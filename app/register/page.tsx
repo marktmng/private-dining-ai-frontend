@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { registerVenue } from "@/lib/api";
+import type { AuthUser } from "@/types/order";
 import {
   UtensilsCrossed,
   Building,
@@ -30,7 +31,7 @@ interface BusinessOption {
   type: string;
   label: string;
   description: string;
-  icon: any;
+  icon: ComponentType<{ className?: string }>;
   defaultLocation: string;
 }
 
@@ -123,7 +124,7 @@ export default function RegisterPage() {
   // Submission State
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [registeredData, setRegisteredData] = useState<any | null>(null);
+  const [registeredData, setRegisteredData] = useState<AuthUser | null>(null);
 
   const selectedBusiness = BUSINESS_OPTIONS.find((b) => b.type === businessType) || BUSINESS_OPTIONS[0];
 

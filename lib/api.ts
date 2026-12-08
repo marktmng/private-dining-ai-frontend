@@ -14,7 +14,7 @@ import type {
   ModifierGroup,
   OrderingLocation,
   ParsedOrder,
-  PaymentRecord,
+  PaymentStatus,
   PersistedOrder,
   PublicRestaurantInfo,
 } from "@/types/order";
@@ -205,15 +205,15 @@ export async function deleteCategory(token: string, categoryId: string): Promise
 
 export async function reorderCategories(
   token: string,
-  categoryOrders: Array<{ id: string; sortOrder: number }>
+  categoryIds: string[]
 ): Promise<void> {
   const response = await fetch(`${API_URL}/categories/reorder`, {
-    method: "PUT",
+    method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ categoryOrders }),
+    body: JSON.stringify({ categoryIds }),
   });
   const data = await response.json();
   if (!response.ok || !data.success) {
@@ -300,7 +300,10 @@ export async function deleteLocation(token: string, locationId: string): Promise
   }
 }
 
-export async function getLocationQr(token: string, locationId: string): Promise<{ qrDataUrl: string; targetUrl: string }> {
+export async function getLocationQr(
+  token: string,
+  locationId: string
+): Promise<{ qrDataUrl: string; orderingUrl: string }> {
   const response = await fetch(`${API_URL}/locations/${locationId}/qr`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -479,97 +482,27 @@ export async function trackOrderPublic(orderId: string): Promise<PersistedOrder>
 }
 
 // ==========================================
-// 6. PAYMENTS & SPLIT-BILL INTEGRATION
+// 6. COUNTER PAYMENT SETTLEMENT (STAFF ONLY)
 // ==========================================
 
-export async function createPaymentIntent(
+export async function updateOrderPaymentStatus(
   orderId: string,
-  amount: number,
-  currency: string = "USD",
-  sessionToken?: string
-): Promise<{ paymentId: string; clientSecret: string; amount: number; currency: string }> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (sessionToken) headers["x-guest-session"] = sessionToken;
-
-  const response = await fetch(`${API_URL}/payments/intent`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ orderId, amount, currency }),
-  });
-  const data = await response.json();
-  if (!response.ok || !data.success) {
-    throw new Error(data.message || "Failed to initiate payment.");
-  }
-  return data.data;
-}
-
-export async function confirmPayment(
-  paymentId: string,
-  providerPaymentId?: string
-): Promise<PaymentRecord> {
-  const response = await fetch(`${API_URL}/payments/confirm`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentId, providerPaymentId }),
-  });
-  const data = await response.json();
-  if (!response.ok || !data.success) {
-    throw new Error(data.message || "Failed to confirm payment.");
-  }
-  return data.data;
-}
-
-export async function createEqualSplit(
-  orderId: string,
-  shares: number,
-  sessionToken?: string
-): Promise<{ orderId: string; total: number; shares: number; perShareAmount: number; payments: PaymentRecord[] }> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (sessionToken) headers["x-guest-session"] = sessionToken;
-
-  const response = await fetch(`${API_URL}/payments/split`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ orderId, shares }),
-  });
-  const data = await response.json();
-  if (!response.ok || !data.success) {
-    throw new Error(data.message || "Failed to calculate split payment.");
-  }
-  return data.data;
-}
-
-export async function getOrderPayments(orderId: string, token?: string): Promise<PaymentRecord[]> {
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const response = await fetch(`${API_URL}/payments/order/${orderId}`, { headers });
-  const data = await response.json();
-  if (!response.ok || !data.success) {
-    throw new Error(data.message || "Failed to get order payments.");
-  }
-  return data.data || [];
-}
-
-export async function refundPayment(
-  token: string,
-  paymentId: string,
-  amount?: number,
-  reason?: string
-): Promise<PaymentRecord> {
-  const response = await fetch(`${API_URL}/payments/${paymentId}/refund`, {
-    method: "POST",
+  paymentStatus: PaymentStatus,
+  token: string
+): Promise<PersistedOrder> {
+  const response = await fetch(`${API_URL}/order/${orderId}/payment-status`, {
+    method: "PATCH",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ amount, reason }),
+    body: JSON.stringify({ paymentStatus }),
   });
   const data = await response.json();
   if (!response.ok || !data.success) {
-    throw new Error(data.message || "Failed to process refund.");
+    throw new Error(data.message || "Failed to update counter payment status.");
   }
-  return data.data;
+  return data.data as PersistedOrder;
 }
 
 // ==========================================
@@ -578,12 +511,12 @@ export async function refundPayment(
 
 export async function fireCourse(token: string, orderId: string, course: string): Promise<void> {
   const response = await fetch(`${API_URL}/kds/order/${orderId}/course/${course}`, {
-    method: "POST",
+    method: "PATCH",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ action: "FIRE" }),
+    body: JSON.stringify({ status: "FIRED" }),
   });
   const data = await response.json();
   if (!response.ok || !data.success) {
@@ -593,12 +526,12 @@ export async function fireCourse(token: string, orderId: string, course: string)
 
 export async function holdCourse(token: string, orderId: string, course: string): Promise<void> {
   const response = await fetch(`${API_URL}/kds/order/${orderId}/course/${course}`, {
-    method: "POST",
+    method: "PATCH",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ action: "HOLD" }),
+    body: JSON.stringify({ status: "HOLD" }),
   });
   const data = await response.json();
   if (!response.ok || !data.success) {
@@ -638,7 +571,8 @@ export async function getAnalyticsOverview(token: string, period?: string): Prom
     netRevenue: Number(raw.netRevenue ?? metrics.netRevenue ?? 0),
     taxCollected: Number(raw.taxCollected ?? metrics.totalTax ?? metrics.taxCollected ?? 0),
     tipsCollected: Number(raw.tipsCollected ?? metrics.totalTips ?? metrics.tipsCollected ?? 0),
-    refundsTotal: Number(raw.refundsTotal ?? metrics.refundsTotal ?? 0),
+    paidAtCounterOrders: Number(raw.paidAtCounterOrders ?? 0),
+    unpaidOrders: Number(raw.unpaidOrders ?? 0),
     averageOrderValue: Number(raw.averageOrderValue ?? metrics.averageOrderValue ?? 0),
     averagePrepTimeMinutes: Number(raw.averagePrepTimeMinutes ?? metrics.averagePrepTimeMinutes ?? 18),
     metrics,
@@ -665,7 +599,7 @@ export async function getAnalyticsCharts(token: string, period?: string): Promis
     ? raw.channels
     : [];
 
-  const normalizedChannels = rawChannels.map((c: any) => ({
+  const normalizedChannels = rawChannels.map((c: { channel?: string; count?: number; orders?: number; revenue?: number }) => ({
     channel: c.channel || "UNKNOWN",
     count: Number(c.count ?? c.orders ?? 0),
     orders: Number(c.orders ?? c.count ?? 0),
@@ -673,7 +607,7 @@ export async function getAnalyticsCharts(token: string, period?: string): Promis
   }));
 
   const rawTopItems = Array.isArray(raw.topItems) ? raw.topItems : [];
-  const normalizedTopItems = rawTopItems.map((item: any) => ({
+  const normalizedTopItems = rawTopItems.map((item: { name?: string; quantity?: number; revenue?: number }) => ({
     name: item.name || "Item",
     quantity: Number(item.quantity || 0),
     revenue: Number(item.revenue || 0),

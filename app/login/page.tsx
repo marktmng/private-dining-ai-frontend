@@ -12,7 +12,6 @@ import {
   ArrowRight,
   AlertCircle,
   Building,
-  ChefHat,
   Compass,
   Hotel,
   Coffee,
@@ -238,7 +237,7 @@ export default function LoginPage() {
             {/* Link to Register */}
             <div className="pt-2 text-center">
               <p className="text-xs text-neutral-400">
-                Don't have a registered venue yet?{" "}
+                Don&apos;t have a registered venue yet?{" "}
                 <Link href="/register" className="text-[#E5C378] hover:underline font-bold">
                   Register in 60s →
                 </Link>

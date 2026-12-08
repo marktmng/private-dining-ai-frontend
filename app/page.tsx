@@ -4,21 +4,14 @@ import Link from "next/link";
 import {
   Sparkles,
   ArrowRight,
-  UtensilsCrossed,
-  Building,
-  Coffee,
-  Truck,
   Monitor,
-  ShoppingBag,
   Mic,
   ChefHat,
   BarChart3,
   QrCode,
   ShieldCheck,
-  CreditCard,
   Users,
   Clock,
-  Layers,
   ChevronRight,
 } from "lucide-react";
 
@@ -131,7 +124,7 @@ export default function LandingHomePage() {
             Interactive Experience
           </span>
           <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Explore AIVORA's Live Modules
+            Explore AIVORA&apos;s Live Modules
           </h2>
           <p className="text-sm text-neutral-400 max-w-lg mx-auto">
             Test the entire guest and kitchen lifecycle directly inside your browser right now.
@@ -141,7 +134,7 @@ export default function LandingHomePage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Module 1: Mobile Dine-In */}
           <Link
-            href="/dine/test-venue-saas/PATIO-1234"
+            href="/register"
             className="group p-6 rounded-2xl bg-[#14120E] border border-neutral-800 hover:border-[#B68A2D]/60 transition-all flex flex-col justify-between hover:shadow-xl hover:shadow-[#B68A2D]/10"
           >
             <div className="space-y-4">
@@ -153,19 +146,19 @@ export default function LandingHomePage() {
                   Mobile QR Dine-In
                 </h3>
                 <p className="text-xs text-neutral-400 leading-relaxed">
-                  Guest table, patio, or hotel room ordering with modifier customizers, bill splitting & live tracking.
+                  Guest table, patio, or hotel room ordering with modifier customizers, counter settlement &amp; live tracking.
                 </p>
               </div>
             </div>
             <div className="pt-6 flex items-center gap-1.5 text-xs font-mono text-[#E5C378] font-bold">
-              <span>Launch Guest View</span>
+              <span>Register &amp; Generate QR</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
           </Link>
 
           {/* Module 2: Touchscreen Kiosk */}
           <Link
-            href="/kiosk/test-venue-saas/KIOSK-01"
+            href="/customer"
             className="group p-6 rounded-2xl bg-[#14120E] border border-neutral-800 hover:border-[#B68A2D]/60 transition-all flex flex-col justify-between hover:shadow-xl hover:shadow-[#B68A2D]/10"
           >
             <div className="space-y-4">
@@ -174,15 +167,15 @@ export default function LandingHomePage() {
               </div>
               <div className="space-y-1">
                 <h3 className="font-bold text-base text-white group-hover:text-blue-400 transition-colors">
-                  Touchscreen Kiosk
+                  Voice AI &amp; Kiosk Ordering
                 </h3>
                 <p className="text-xs text-neutral-400 leading-relaxed">
-                  Self-service interface designed for ice cream bars and beach kiosks with 60s idle reset protection.
+                  Hands-free voice ordering and self-service touchscreen kiosks with automatic idle reset protection.
                 </p>
               </div>
             </div>
             <div className="pt-6 flex items-center gap-1.5 text-xs font-mono text-blue-400 font-bold">
-              <span>Launch Kiosk Mode</span>
+              <span>Launch Voice Terminal</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>
           </Link>
@@ -256,7 +249,7 @@ export default function LandingHomePage() {
               </div>
               <h3 className="font-bold text-base text-white">AI Voice Ordering</h3>
               <p className="text-xs text-neutral-400 leading-relaxed">
-                OpenAI Realtime assistant grounded in your business's live menu catalog. Understands international
+                OpenAI Realtime assistant grounded in your business&apos;s live menu catalog. Understands international
                 accents, dietary constraints, quantities, and order confirmations.
               </p>
             </div>
@@ -265,10 +258,10 @@ export default function LandingHomePage() {
               <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
                 <Users className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-base text-white">Split Payments & Checkout</h3>
+              <h3 className="font-bold text-base text-white">Pay-at-Counter Simplicity</h3>
               <p className="text-xs text-neutral-400 leading-relaxed">
-                Guests can split their check equally or pay in full directly from their mobile phone without waiting for
-                staff to bring paper bills or card terminals.
+                Guests order effortlessly from their table or kiosk and settle directly at the restaurant counter,
+                keeping checkout simple with zero online payment friction.
               </p>
             </div>
 

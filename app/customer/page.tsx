@@ -9,12 +9,11 @@ import TacticalDock, { type ActiveView } from "@/components/TacticalDock";
 import TacticalHeader from "@/components/TacticalHeader";
 import TacticalLoginModal from "@/components/LoginModal";
 import TacticalMenuCodex from "@/components/TacticalMenuCodex";
-import TacticalSommelier from "@/components/TacticalSommelier";
 import TacticalTicker from "@/components/TacticalTicker";
 import TacticalOrderTracker from "@/components/TacticalOrderTracker";
 import { Radio, QrCode, Copy, Check, X } from "lucide-react";
 
-import { getMe, getMenu, getOrderById, submitOrder, updateOrderStatus, getPublicCategorizedMenu, trackOrderPublic } from "@/lib/api";
+import { getMe, getMenu, getOrderById, submitOrder, updateOrderStatus, trackOrderPublic } from "@/lib/api";
 import {
   matchOrderFromTranscript,
   isVoiceConfirmation,
@@ -63,8 +62,8 @@ export default function CustomerPage() {
   // Menu state
   const [menu, setMenu] = useState<MenuItemType[]>([]);
   const [menuError, setMenuError] = useState("");
-  const [isMenuLoading, setIsMenuLoading] = useState(true);
-  const [status, setStatus] = useState("System armed. Speak to begin your order.");
+  const [isMenuLoading, setIsMenuLoading] = useState(false);
+  const [status, setStatus] = useState("Sign in with a venue account to connect Voice AI.");
 
   // Direct authoritative order items state (ensuring 100% accuracy)
   const [orderItems, setOrderItems] = useState<MatchedOrderItem[]>([]);
@@ -83,6 +82,7 @@ export default function CustomerPage() {
   const [unmatchedPhrase, setUnmatchedPhrase] = useState<string | null>(null);
 
   const sessionRef = useRef<RealtimeVoiceSession | null>(null);
+  const lastConfirmedEntryIdRef = useRef<string | null>(null);
 
   // 1. Check saved token and active order on mount
   useEffect(() => {
@@ -99,7 +99,6 @@ export default function CustomerPage() {
 
     const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (!savedToken) {
-      setIsMenuLoading(false);
       return;
     }
 
@@ -146,18 +145,9 @@ export default function CustomerPage() {
             setMenuError("");
           }
         } else {
-          // Public Guest fallback: Load active menu for primary venue
-          const publicData = await getPublicCategorizedMenu("test-venue-saas");
           if (!isCancelled) {
-            const allItems: MenuItemType[] = [];
-            publicData.categories.forEach((cat: { items: MenuItemType[] }) => {
-              cat.items.forEach((it: MenuItemType) => {
-                if (it.active) allItems.push(it);
-              });
-            });
-            setMenu(allItems);
-            setRestaurantName(publicData.restaurant.name);
-            setMenuError("");
+            setMenu([]);
+            setMenuError("Sign in with a venue account to load your menu for Voice AI.");
           }
         }
       } catch (error) {
@@ -216,40 +206,41 @@ export default function CustomerPage() {
   }, [conversation]);
 
   // Sync voice matched items into order items with 100% price accuracy
-  useEffect(() => {
-    if (!currentOrder || menu.length === 0) {
-      setUnmatchedPhrase(null);
-      return;
-    }
-    const match = matchOrderFromTranscript(currentOrder, menu);
-
-    if (match.unmatchedPhrases && match.unmatchedPhrases.length > 0) {
-      setUnmatchedPhrase(match.unmatchedPhrases[match.unmatchedPhrases.length - 1]);
-    } else {
-      setUnmatchedPhrase(null);
-    }
-
-    // Set order items derived directly from the active dialogue
-    setOrderItems((currentManual) => {
-      // If voice recognized order operations (add, remove, clear, correction), update active order state
-      if (match.hasOrderOperations) {
-        return match.items.map((mItem) => ({
-          ...mItem,
-          price: Number(mItem.price),
-          lineTotal: Number((mItem.quantity * Number(mItem.price)).toFixed(2)),
-        }));
-      }
-      return currentManual;
-    });
-
-    if (match.hasOrderOperations && match.lastAction) {
-      if (match.lastAction.type === "clear") {
-        setStatus("Order cleared by voice instruction. Ready for your selections.");
-      } else if (match.lastAction.type === "remove" && match.lastAction.itemName) {
-        setStatus(`Removed ${match.lastAction.itemName} from active order.`);
-      }
-    }
+  const voiceMatch = useMemo(() => {
+    if (!currentOrder || menu.length === 0) return null;
+    return matchOrderFromTranscript(currentOrder, menu);
   }, [currentOrder, menu]);
+
+  useEffect(() => {
+    if (!voiceMatch) return;
+
+    // Schedule state updates asynchronously to avoid synchronous setState in effect
+    const timer = setTimeout(() => {
+      if (voiceMatch.unmatchedPhrases && voiceMatch.unmatchedPhrases.length > 0) {
+        setUnmatchedPhrase(voiceMatch.unmatchedPhrases[voiceMatch.unmatchedPhrases.length - 1]);
+      } else {
+        setUnmatchedPhrase(null);
+      }
+
+      if (voiceMatch.hasOrderOperations) {
+        setOrderItems(
+          voiceMatch.items.map((mItem) => ({
+            ...mItem,
+            price: Number(mItem.price),
+            lineTotal: Number((mItem.quantity * Number(mItem.price)).toFixed(2)),
+          }))
+        );
+
+        if (voiceMatch.lastAction?.type === "clear") {
+          setStatus("Order cleared by voice instruction. Ready for your selections.");
+        } else if (voiceMatch.lastAction?.type === "remove" && voiceMatch.lastAction.itemName) {
+          setStatus(`Removed ${voiceMatch.lastAction.itemName} from active order.`);
+        }
+      }
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [voiceMatch]);
 
   // Calculate 100% authoritative order total
   const calculatedTotal = useMemo(() => {
@@ -323,10 +314,15 @@ export default function CustomerPage() {
     setIsConnecting(true);
     setStatus("Synchronizing microphone & acoustic matrices...");
 
+    if (!authToken) {
+      setIsLoginModalOpen(true);
+      setStatus("Please sign in to connect the Voice AI terminal.");
+      return;
+    }
+
     try {
       const session = await startRealtimeVoiceSession({
-        authToken: authToken ?? undefined,
-        restaurantSlug: !authToken ? "restaurant-a-1791609281426" : undefined,
+        authToken,
         onAssistantSpeakingChange: setIsSpeaking,
         onDisconnected: () => {
           sessionRef.current = null;
@@ -517,7 +513,7 @@ export default function CustomerPage() {
       setPersistedOrder(finalOrder);
       try {
         localStorage.setItem("aivora_active_order_id", finalOrder.id);
-      } catch (e) {}
+      } catch {}
       setActiveView("track");
       setStatus(
         `Order #${finalOrder.id.slice(0, 8)} confirmed with the chef! Preparation is underway. Total: $${Number(finalOrder.total).toFixed(2)}`
@@ -568,9 +564,17 @@ export default function CustomerPage() {
       .filter((e) => e.role === "user" && e.isFinal)
       .pop();
 
-    if (lastFinalUserEntry && isVoiceConfirmation(lastFinalUserEntry.text)) {
-      setStatus("Voice confirmation detected: Preparing order with the chef...");
-      void handleSubmitConfirmedOrder();
+    if (
+      lastFinalUserEntry &&
+      lastFinalUserEntry.id !== lastConfirmedEntryIdRef.current &&
+      isVoiceConfirmation(lastFinalUserEntry.text)
+    ) {
+      lastConfirmedEntryIdRef.current = lastFinalUserEntry.id;
+      const timer = setTimeout(() => {
+        setStatus("Voice confirmation detected: Preparing order with the chef...");
+        void handleSubmitConfirmedOrder();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [conversation, orderItems.length, isSubmittingOrder, persistedOrder, handleSubmitConfirmedOrder]);
 
@@ -578,7 +582,7 @@ export default function CustomerPage() {
     setPersistedOrder(null);
     try {
       localStorage.removeItem("aivora_active_order_id");
-    } catch (e) {}
+    } catch {}
     setOrderItems([]);
     setConversation([]);
     setSpecialInstructions("");
@@ -729,7 +733,7 @@ export default function CustomerPage() {
                   />
 
                   {/* Telemetry Feature Capsules beneath Dial */}
-                  <div className="w-full max-w-xl mt-3 grid grid-cols-3 gap-2 font-mono text-center">
+                  <div className="w-full max-w-xl mt-3 grid grid-cols-2 gap-2 font-mono text-center">
                     <button
                       type="button"
                       onClick={() => setRightPanelTab("menu")}
@@ -739,20 +743,9 @@ export default function CustomerPage() {
                           : "bg-[#211F1A] border-[#B68A2D]/30 text-[#F3EFE6]/70 hover:text-white"
                       }`}
                     >
-                      <span>📖 BROWSE MENU</span>
+                      <span>BROWSE MENU</span>
                       <span className="text-[9px] text-[#B68A2D]/80">
                         {menu.length} SELECTIONS
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveView("sommelier")}
-                      className="p-2 rounded-xl bg-[#211F1A] border border-[#B68A2D]/30 hover:border-[#B68A2D] text-[#E5C378] text-[11px] font-bold transition-all shadow-sm flex flex-col items-center gap-0.5 cursor-pointer"
-                    >
-                      <span>🍷 SOMMELIER</span>
-                      <span className="text-[9px] text-[#F3EFE6]/50">
-                        CELLAR PAIRINGS
                       </span>
                     </button>
 
@@ -765,7 +758,7 @@ export default function CustomerPage() {
                           : "bg-[#211F1A] border-[#B68A2D]/30 text-[#10B981] hover:text-[#34D399]"
                       }`}
                     >
-                      <span>📋 DISPATCH</span>
+                      <span>DISPATCH</span>
                       <span className="text-[9px] text-[#10B981]">
                         {orderItems.reduce((acc, it) => acc + it.quantity, 0)} ITEMS (${calculatedTotal.toFixed(2)})
                       </span>
@@ -784,22 +777,6 @@ export default function CustomerPage() {
                   orderQuantities={orderQuantities}
                   onSelectItem={handleAddMenuItemDirect}
                 />
-              )}
-
-              {/* Sommelier Cellar View */}
-              {activeView === "sommelier" && (
-                <div className="w-full space-y-4">
-                  <div className="flex justify-between items-center">
-                    <button
-                      type="button"
-                      onClick={() => setActiveView("dial")}
-                      className="font-mono text-xs text-[#B68A2D] hover:text-[#E5C378] flex items-center gap-1 cursor-pointer"
-                    >
-                      ← Back to Voice Core
-                    </button>
-                  </div>
-                  <TacticalSommelier onAddPairing={handleQuickPrompt} />
-                </div>
               )}
 
               {/* Full Live Order Telemetry Tracker View */}
