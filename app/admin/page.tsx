@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import TacticalHeader from "@/components/TacticalHeader";
 import TacticalLoginModal from "@/components/LoginModal";
 import TacticalTicker from "@/components/TacticalTicker";
@@ -23,11 +23,8 @@ import {
   getMe,
   getModifierGroups,
   getOrders,
-  refundPayment,
-  updateCategory,
-  updateLocation,
   updateMenuItem,
-  updateOrderStatus,
+  updateOrderPaymentStatus,
   updateRestaurantMe,
   assignItemModifiers,
 } from "@/lib/api";
@@ -45,35 +42,21 @@ import type {
   ModifierGroup,
   OrderingLocation,
   PersistedOrder,
-  PublicRestaurantInfo,
 } from "@/types/order";
 import {
   BarChart3,
   Receipt,
   UtensilsCrossed,
   Plus,
-  Edit2,
   Trash2,
   RotateCcw,
-  CheckCircle2,
-  Clock,
-  DollarSign,
-  Flame,
-  ShieldAlert,
-  Search,
   SlidersHorizontal,
-  FileText,
   X,
   Sparkles,
-  MapPin,
   QrCode,
   Layers,
   Settings,
   Download,
-  Percent,
-  TrendingUp,
-  CreditCard,
-  Users,
   Check,
   Building,
   ChefHat,
@@ -114,10 +97,6 @@ export default function AdminPage() {
   // 1. ORDERS STATE
   // ==========================================
   const [orders, setOrders] = useState<PersistedOrder[]>([]);
-  const [isOrdersLoading, setIsOrdersLoading] = useState(false);
-  const [ordersError, setOrdersError] = useState<string | null>(null);
-  const [orderStatusFilter, setOrderStatusFilter] = useState<string>("ALL");
-  const [inspectedOrder, setInspectedOrder] = useState<PersistedOrder | null>(null);
 
   // ==========================================
   // 2. MENU & CATEGORIES STATE
@@ -125,7 +104,6 @@ export default function AdminPage() {
   const [menus, setMenus] = useState<MenuWithItems[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [modifierGroups, setModifierGroups] = useState<ModifierGroup[]>([]);
-  const [isMenuLoading, setIsMenuLoading] = useState(false);
 
   // Menu Item Modal
   const [isItemModalOpen, setIsItemModalOpen] = useState(false);
@@ -162,7 +140,7 @@ export default function AdminPage() {
   const [locFormCode, setLocFormCode] = useState("");
   const [locFormType, setLocFormType] = useState<LocationType>("TABLE");
   const [locFormFulfillment, setLocFormFulfillment] = useState("TABLE_SERVICE");
-  const [qrModalData, setQrModalData] = useState<{ qrDataUrl: string; targetUrl: string; locName: string } | null>(null);
+  const [qrModalData, setQrModalData] = useState<{ qrDataUrl: string; orderingUrl: string; locName: string } | null>(null);
 
   // ==========================================
   // 4. ANALYTICS & AI INSIGHTS STATE
@@ -171,12 +149,10 @@ export default function AdminPage() {
   const [analyticsOverview, setAnalyticsOverview] = useState<AnalyticsOverview | null>(null);
   const [analyticsCharts, setAnalyticsCharts] = useState<AnalyticsCharts | null>(null);
   const [aiInsights, setAiInsights] = useState<AiInsightItem[]>([]);
-  const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
 
   // ==========================================
   // 5. BUSINESS SETTINGS STATE
   // ==========================================
-  const [settingsProfile, setSettingsProfile] = useState<PublicRestaurantInfo | null>(null);
   const [businessName, setBusinessName] = useState("");
   const [businessType, setBusinessType] = useState<BusinessType>("RESTAURANT");
   const [currency, setCurrency] = useState("USD");
@@ -233,13 +209,10 @@ export default function AdminPage() {
     if (!authToken) return;
 
     if (activeTab === "ORDERS") {
-      setIsOrdersLoading(true);
       getOrders(authToken)
         .then(setOrders)
-        .catch((e) => setOrdersError(e.message))
-        .finally(() => setIsOrdersLoading(false));
+        .catch(() => {});
     } else if (activeTab === "MENU" || activeTab === "CATEGORIES" || activeTab === "MODIFIERS") {
-      setIsMenuLoading(true);
       Promise.all([
         getFullMenus(authToken),
         getCategories(authToken),
@@ -250,11 +223,12 @@ export default function AdminPage() {
           setCategories(c);
           setModifierGroups(g);
         })
-        .finally(() => setIsMenuLoading(false));
+        .catch(() => {});
     } else if (activeTab === "LOCATIONS") {
-      getLocations(authToken).then(setLocations);
+      getLocations(authToken)
+        .then(setLocations)
+        .catch(() => {});
     } else if (activeTab === "ANALYTICS") {
-      setIsAnalyticsLoading(true);
       Promise.all([
         getAnalyticsOverview(authToken, analyticsPeriod),
         getAnalyticsCharts(authToken, analyticsPeriod),
@@ -265,7 +239,7 @@ export default function AdminPage() {
           setAnalyticsCharts(ch);
           setAiInsights(ins);
         })
-        .finally(() => setIsAnalyticsLoading(false));
+        .catch(() => {});
     }
   }, [authToken, activeTab, analyticsPeriod]);
 
@@ -402,7 +376,7 @@ export default function AdminPage() {
       const res = await getLocationQr(authToken, loc.id);
       setQrModalData({
         qrDataUrl: res.qrDataUrl,
-        targetUrl: res.targetUrl,
+        orderingUrl: res.orderingUrl,
         locName: loc.name,
       });
     } catch (err: unknown) {
@@ -434,22 +408,15 @@ export default function AdminPage() {
     }
   };
 
-  // Process Refund
-  const handleRefund = async (orderId: string, amount: number) => {
-    if (!authToken || !confirm(`Issue refund of $${amount.toFixed(2)}?`)) return;
+  // Mark Counter Payment Status
+  const handleToggleCounterPayment = async (order: PersistedOrder) => {
+    if (!authToken) return;
+    const nextStatus = order.paymentStatus === "PAID_AT_COUNTER" ? "UNPAID" : "PAID_AT_COUNTER";
     try {
-      // Find completed payment
-      const ord = orders.find((o) => o.id === orderId);
-      const payment = ord?.payments?.find((p) => p.status === "COMPLETED");
-      if (!payment) {
-        alert("No completed payment found on this order.");
-        return;
-      }
-      await refundPayment(authToken, payment.id, amount, "Manager refund via portal");
-      alert("Refund processed successfully.");
+      await updateOrderPaymentStatus(order.id, nextStatus, authToken);
       refreshCurrentData();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Refund failed");
+      alert(err instanceof Error ? err.message : "Failed to update payment status");
     }
   };
 
@@ -659,27 +626,27 @@ export default function AdminPage() {
                     <span className="text-[#E5C378] text-sm">${Number(ord.total).toFixed(2)}</span>
                   </div>
 
-                  {/* Payment & Split Records */}
-                  {ord.payments && ord.payments.length > 0 && (
-                    <div className="bg-neutral-900/80 p-2 rounded-lg text-[10px] text-neutral-400 space-y-1">
-                      <span className="font-bold text-neutral-300 block">Payment Records:</span>
-                      {ord.payments.map((p) => (
-                        <div key={p.id} className="flex justify-between items-center">
-                          <span>
-                            {p.status} {p.isSplit ? `(Share ${p.splitIndex}/${p.splitTotal})` : ""}
-                          </span>
-                          <span className="text-white">${Number(p.amount).toFixed(2)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <div className="flex items-center justify-between bg-neutral-900/80 p-2 rounded-lg text-[10px]">
+                    <span className="text-neutral-400">Counter Payment:</span>
+                    <span
+                      className={`font-bold ${
+                        ord.paymentStatus === "PAID_AT_COUNTER"
+                          ? "text-emerald-400"
+                          : "text-amber-400"
+                      }`}
+                    >
+                      {ord.paymentStatus === "PAID_AT_COUNTER" ? "PAID AT COUNTER" : "UNPAID"}
+                    </span>
+                  </div>
 
                   <div className="flex gap-2 pt-1">
                     <button
-                      onClick={() => handleRefund(ord.id, Number(ord.total))}
+                      onClick={() => handleToggleCounterPayment(ord)}
                       className="flex-1 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-[10px] font-bold"
                     >
-                      Issue Refund
+                      {ord.paymentStatus === "PAID_AT_COUNTER"
+                        ? "Mark Unpaid"
+                        : "Mark Paid at Counter"}
                     </button>
                   </div>
                 </div>
@@ -1071,12 +1038,12 @@ export default function AdminPage() {
                 </div>
 
                 <div className="bg-[#1C1A15] border border-[#B68A2D]/30 rounded-2xl p-4 shadow-lg">
-                  <span className="text-[10px] text-neutral-400 uppercase">Refunds / Cancellations</span>
-                  <div className="text-xl sm:text-2xl font-bold text-rose-400 mt-1">
-                    ${Number(analyticsOverview.refundsTotal || 0).toFixed(2)}
+                  <span className="text-[10px] text-neutral-400 uppercase">Counter Settlement</span>
+                  <div className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">
+                    {analyticsOverview.paidAtCounterOrders ?? 0} paid
                   </div>
                   <span className="text-[10px] text-neutral-500">
-                    {analyticsOverview.cancelledOrders ?? 0} cancelled
+                    {analyticsOverview.unpaidOrders ?? 0} unpaid • {analyticsOverview.cancelledOrders ?? 0} cancelled
                   </span>
                 </div>
               </div>
@@ -1632,7 +1599,7 @@ export default function AdminPage() {
             </div>
 
             <p className="text-[10px] text-neutral-400 break-all select-all">
-              {qrModalData.targetUrl}
+              {qrModalData.orderingUrl}
             </p>
 
             <div className="flex gap-2 pt-2">

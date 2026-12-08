@@ -4,14 +4,13 @@ import {
   Mic,
   UtensilsCrossed,
   Receipt,
-  Wine,
   QrCode,
   RotateCcw,
   Sparkles,
   Radio,
 } from "lucide-react";
 
-export type ActiveView = "dial" | "menu" | "order" | "sommelier" | "track";
+export type ActiveView = "dial" | "menu" | "order" | "track";
 
 interface Props {
   activeView: ActiveView;
@@ -64,13 +63,6 @@ export default function TacticalDock({
       icon: Receipt,
       badge: orderCount > 0 ? orderCount : null,
       color: "hover:text-[#10B981]",
-    },
-    {
-      id: "sommelier" as const,
-      label: "Sommelier AI",
-      icon: Wine,
-      badge: "AI",
-      color: "hover:text-[#E5C378]",
     },
   ];
 

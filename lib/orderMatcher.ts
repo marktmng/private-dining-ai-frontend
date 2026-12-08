@@ -1026,7 +1026,7 @@ export function matchOrderFromTranscript(
     const { notes, cleanedText } = extractNotes(cleanStmt);
 
     // Strip conversational / ordering prefixes first (e.g. "can I have", "i'd like to order")
-    let phraseAfterPrefix = cleanedText.replace(ORDER_PREFIX_PATTERN, "").trim();
+    const phraseAfterPrefix = cleanedText.replace(ORDER_PREFIX_PATTERN, "").trim();
 
     // Extract quantity from the stripped phrase
     let quantity = 1;

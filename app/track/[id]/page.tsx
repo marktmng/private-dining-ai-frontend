@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState, use } from "react";
+import React, { useCallback, useEffect, useState, use } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Sparkles, Radio, ArrowLeft, RefreshCw, AlertCircle } from "lucide-react";
+import { Radio, RefreshCw, AlertCircle } from "lucide-react";
 import type { PersistedOrder } from "@/types/order";
 import { getGuestOrder, trackOrderPublic } from "@/lib/api";
 import TacticalOrderTracker from "@/components/TacticalOrderTracker";
@@ -22,16 +22,13 @@ export default function TrackOrderPage({ params }: PageProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchOrder = async () => {
+  const fetchOrder = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
-      let fetched: PersistedOrder;
-      if (sessionToken) {
-        fetched = await getGuestOrder(orderId, sessionToken);
-      } else {
-        fetched = await trackOrderPublic(orderId);
-      }
+      const fetched = sessionToken
+        ? await getGuestOrder(orderId, sessionToken)
+        : await trackOrderPublic(orderId);
       setOrder(fetched);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Unable to retrieve order telemetry.";
@@ -39,12 +36,31 @@ export default function TrackOrderPage({ params }: PageProps) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [orderId, sessionToken]);
 
   useEffect(() => {
-    if (orderId) {
-      void fetchOrder();
-    }
+    if (!orderId) return;
+    let active = true;
+    const loader = sessionToken
+      ? getGuestOrder(orderId, sessionToken)
+      : trackOrderPublic(orderId);
+    loader
+      .then((fetched) => {
+        if (active) {
+          setOrder(fetched);
+          setError(null);
+          setIsLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to retrieve order telemetry.");
+          setIsLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [orderId, sessionToken]);
 
   return (

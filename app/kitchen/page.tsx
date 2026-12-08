@@ -9,20 +9,12 @@ import { API_URL } from "@/lib/constants";
 import type { AuthUser, PersistedOrder } from "@/types/order";
 import {
   ChefHat,
-  Clock,
   CheckCircle2,
   AlertTriangle,
   RotateCcw,
   Flame,
-  BellRing,
   XCircle,
   Utensils,
-  ShieldAlert,
-  Sparkles,
-  Radio,
-  PauseCircle,
-  PlayCircle,
-  MapPin,
 } from "lucide-react";
 
 const TOKEN_STORAGE_KEY = "aivora_auth_token";
@@ -105,6 +97,7 @@ export default function KitchenPage() {
   // 2. Fetch initial orders
   const fetchOrders = useCallback(
     async (token?: string, silent = false) => {
+      if (!token) return;
       if (!silent) setIsLoading(true);
       setError(null);
       try {
@@ -121,8 +114,25 @@ export default function KitchenPage() {
   );
 
   useEffect(() => {
-    fetchOrders(authToken ?? undefined);
-  }, [authToken, fetchOrders]);
+    if (!authToken) return;
+    let active = true;
+    getOrders(authToken)
+      .then((data) => {
+        if (active) {
+          setOrders(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          const msg = err instanceof Error ? err.message : "Failed to load kitchen orders.";
+          setError(msg);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [authToken]);
 
   // 3. Real-time Server-Sent Events (SSE) Stream
   useEffect(() => {
@@ -179,7 +189,7 @@ export default function KitchenPage() {
         setSseConnected(false);
       };
     } catch {
-      setSseConnected(false);
+      // EventSource initialization failed; sseConnected remains false
     }
 
     return () => {
@@ -250,7 +260,9 @@ export default function KitchenPage() {
     try {
       await holdCourse(authToken, orderId, course);
       fetchOrders(authToken, true);
-    } catch {}
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to hold course.");
+    }
   };
 
   const handleFireCourse = async (orderId: string, course: string) => {
@@ -259,7 +271,9 @@ export default function KitchenPage() {
       await fireCourse(authToken, orderId, course);
       playKitchenChime();
       fetchOrders(authToken, true);
-    } catch {}
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to fire course.");
+    }
   };
 
   const handleOpenRejectModal = (order: PersistedOrder) => {
